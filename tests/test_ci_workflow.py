@@ -27,8 +27,10 @@ def test_dependency_review_runs_only_on_pull_requests() -> None:
     assert "permissions:\n  contents: read\n" in workflow
     assert "    continue-on-error: true\n" in job
     assert "    runs-on: ubuntu-latest\n" in job
-    assert "      - uses: actions/checkout@v7\n" in job
-    assert "      - uses: actions/dependency-review-action@v5\n" in job
+    assert re.findall(r"^      - uses: ([\w/-]+)@", job, re.MULTILINE) == [
+        "actions/checkout",
+        "actions/dependency-review-action",
+    ]
 
 
 def test_ci_jobs_keep_the_required_names_and_ordering() -> None:
@@ -68,3 +70,13 @@ def test_unit_files_job_runs_the_quadlet_tests_with_docker() -> None:
     assert job.index(lock) < job.index(dev)
     assert "        run: pytest -q -m quadlet\n" in job
     assert "          ENGINE: docker\n" in job
+
+
+def test_every_action_is_named_by_commit_and_version() -> None:
+    for path in sorted(WORKFLOW.parent.glob("*.yml")):
+        used = re.findall(r"^ +(?:- )?uses: (.+)$", path.read_text(), re.MULTILINE)
+        assert used, path.name
+        for action in used:
+            assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+", action), (
+                f"{path.name}: {action}"
+            )
